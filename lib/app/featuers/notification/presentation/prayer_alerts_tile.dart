@@ -104,20 +104,21 @@ class _PrayerAlertsTileState extends State<PrayerAlertsTile> {
                         Text(context.tr('تنبيهات الصلاة', 'Prayer alerts'),
                             style: theme.textTheme.titleMedium),
                         const SizedBox(height: 6),
-                        AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            child: Align(
-                                key: ValueKey(repo.busy),
-                                alignment: AlignmentDirectional.centerStart,
-                                child: Text(
-                                    repo.busy
-                                        ? context.tr('جارٍ تحديث التنبيهات…',
-                                            'Updating alerts…')
-                                        : repo.statusText(context.english),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                        color: colors.onSurfaceVariant)))),
+                        AnimatedSize(
+                            alignment: AlignmentDirectional.topStart,
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 160),
+                            child: Text(
+                                busy
+                                    ? context.tr('جارٍ تحديث التنبيهات…',
+                                        'Updating alerts…')
+                                    : repo.statusText(context.english),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant))),
                         const SizedBox(height: 12),
                         SwitchListTile.adaptive(
+                            activeTrackColor: colors.primary,
                             contentPadding: EdgeInsets.zero,
                             secondary: Icon(Icons.volume_up_rounded,
                                 color: colors.primary),
@@ -128,6 +129,7 @@ class _PrayerAlertsTileState extends State<PrayerAlertsTile> {
                                 busy ? null : (v) => repo.sync(sound: v)),
                         const Divider(height: 1),
                         SwitchListTile.adaptive(
+                            activeTrackColor: colors.primary,
                             contentPadding: EdgeInsets.zero,
                             secondary: Icon(Icons.notifications_none_rounded,
                                 color: colors.primary),

@@ -122,6 +122,7 @@ class _Settings extends StatelessWidget {
           sizeControl(prefs.textScale, .9, 1.2, 3, prefs.setTextScale,
               '${(100 * prefs.textScale).round()}%'),
           SwitchListTile.adaptive(
+              activeTrackColor: colors.primary,
               contentPadding: EdgeInsets.zero,
               title:
                   Text(context.tr('قراءة متصلة', 'Continuous Quran reading')),

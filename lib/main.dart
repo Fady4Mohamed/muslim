@@ -13,6 +13,8 @@ import 'app/featuers/notification/presentation/cubit/notification_cubit.dart';
 import 'app/featuers/out/presentation/ui/outer_view.dart';
 import 'app/featuers/prayer/data/repos/prayer_repo_impl.dart';
 import 'app/featuers/prayer/presentation/manger/prayer_details_cubit/prayer_details_cubit.dart';
+import 'app/featuers/quran/quran_view.dart';
+import 'app/featuers/quran/recitation_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,8 +25,16 @@ Future<void> main() async {
     }
   });
   final settings = AppPreferences(await SharedPreferences.getInstance());
-  final notifications = NotificationRepoImpl();
+  final notifications = NotificationRepoImpl()
+    ..onOpenAzkar = AppRouter.openAzkar;
   var language = settings.language;
+  final recitation = RecitationSession();
+  try {
+    await initializeRecitation(recitation, english: language == 'en');
+  } catch (error) {
+    // OS media controls must not block reading or prayer times at startup.
+    debugPrint('Background controls unavailable: $error');
+  }
   settings.addListener(() {
     if (settings.language == language) return;
     language = settings.language;
@@ -32,8 +42,11 @@ Future<void> main() async {
     notifications.sync();
   });
   updateWidgetLanguage(language);
-  runApp(RepositoryProvider.value(
-      value: notifications,
+  runApp(MultiRepositoryProvider(
+      providers: [
+        RepositoryProvider.value(value: notifications),
+        RepositoryProvider.value(value: recitation),
+      ],
       child: MultiBlocProvider(providers: [
         BlocProvider(
             create: (_) => PrayerDetailsCubit(

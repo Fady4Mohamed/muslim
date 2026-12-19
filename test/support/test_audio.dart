@@ -6,6 +6,12 @@ class TestAudio extends Fake implements AudioPlayer {
   Completer<void>? pauseGate;
   Completer<void>? seekGate;
   int seekCount = 0;
+  int loads = 0;
+  int clocks = 0;
+  Object? tag;
+  Completer<void>? loadGate;
+  final _states = StreamController<PlayerState>.broadcast();
+  void _emit() => _states.add(PlayerState(playing, processingState));
   bool get hasListener => _clock.hasListener;
   final _clock = StreamController<Duration>.broadcast();
   @override
@@ -15,19 +21,28 @@ class TestAudio extends Fake implements AudioPlayer {
   @override
   Duration position = Duration.zero;
   @override
+  Duration get bufferedPosition => position;
+  @override
+  double get speed => 1;
+  @override
+  Stream<PlaybackEvent> get playbackEventStream => const Stream.empty();
+  @override
   Duration get duration => const Duration(minutes: 30);
   @override
   Stream<Duration> createPositionStream(
-          {int steps = 800,
-          Duration minPeriod = Duration.zero,
-          Duration maxPeriod = Duration.zero}) =>
-      _clock.stream;
+      {int steps = 800,
+      Duration minPeriod = Duration.zero,
+      Duration maxPeriod = Duration.zero}) {
+    clocks++;
+    return _clock.stream;
+  }
+
   @override
   Stream<Duration> get positionStream => _clock.stream;
   @override
   Stream<PlayerException> get errorStream => const Stream.empty();
   @override
-  Stream<PlayerState> get playerStateStream => const Stream.empty();
+  Stream<PlayerState> get playerStateStream => _states.stream;
   @override
   Stream<ProcessingState> get processingStateStream => const Stream.empty();
   @override
@@ -36,16 +51,33 @@ class TestAudio extends Fake implements AudioPlayer {
       Duration? initialPosition,
       bool preload = true,
       dynamic tag}) async {
+    loads++;
+    this.tag = tag;
+    position = Duration.zero;
+    if (loadGate != null) await loadGate!.future;
     processingState = ProcessingState.ready;
+    _emit();
     return duration;
   }
 
   @override
-  Future<void> play() async => playing = true;
+  Future<void> play() async {
+    playing = true;
+    _emit();
+  }
+
   @override
   Future<void> pause() async {
     if (pauseGate != null) await pauseGate!.future;
     playing = false;
+    _emit();
+  }
+
+  @override
+  Future<void> stop() async {
+    processingState = ProcessingState.idle;
+    playing = false;
+    _emit();
   }
 
   @override
@@ -57,5 +89,8 @@ class TestAudio extends Fake implements AudioPlayer {
   }
 
   @override
-  Future<void> dispose() async => _clock.close();
+  Future<void> dispose() async {
+    await _clock.close();
+    await _states.close();
+  }
 }

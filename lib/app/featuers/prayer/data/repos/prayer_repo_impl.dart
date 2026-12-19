@@ -11,6 +11,7 @@ class PrayerRepoImpl implements PrayerRepo {
   final ApiServices apiServices;
   String? date, hijri, tomorrowFajr, zone;
   Map<String, List<String>> schedule = {};
+  Map<String, String> sunrises = {};
   tz.Location? _location;
   DateTime get localNow =>
       _location == null ? DateTime.now() : tz.TZDateTime.now(_location!);
@@ -28,10 +29,14 @@ class PrayerRepoImpl implements PrayerRepo {
   Future<Either<Failure, List<PrayEntityModel>>> fetchPrayerDrtails(
       {required double lat, required double long}) async {
     var now = DateTime.now();
+    late tz.Location location;
+    String? calendarDate, calendarHijri, calendarZone;
     final fmt = DateFormat('yyyy-MM-dd', 'en');
     String key(int i) =>
         fmt.format(DateTime.utc(now.year, now.month, now.day + i));
     final days = <String, List<String>>{};
+    final sunriseTimes = <String, String>{};
+    final validClock = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
     Future<void> load(DateTime first) async {
       final response = await apiServices.get(
           endPoint: 'calendar/${first.year}/${first.month}',
@@ -41,8 +46,8 @@ class PrayerRepoImpl implements PrayerRepo {
           }).timeout(const Duration(seconds: 12));
       final calendar = response['data'] as List;
       if (days.isEmpty) {
-        _location = tz.getLocation(calendar.first['meta']['timezone']);
-        now = localNow;
+        location = tz.getLocation(calendar.first['meta']['timezone']);
+        now = tz.TZDateTime.now(location);
       }
       for (final day in calendar) {
         final dayKey = (day['date']['gregorian']['date'] as String)
@@ -56,15 +61,17 @@ class PrayerRepoImpl implements PrayerRepo {
           for (final name in names)
             (day['timings'][name] as String).split(' ').first
         ];
-        if (!times
-            .every((t) => RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(t))) {
-          continue;
-        }
+        if (!times.every(validClock.hasMatch)) continue;
         days[dayKey] = times;
+        // Sunrise ends the morning adhkar window. It is not a sixth prayer.
+        final sunrise = day['timings']['Sunrise']?.toString().split(' ').first;
+        if (sunrise != null && validClock.hasMatch(sunrise)) {
+          sunriseTimes[dayKey] = sunrise;
+        }
         if (dayKey == key(0)) {
-          date = day['date']['readable'];
-          hijri = day['date']['hijri']['date'];
-          zone = day['meta']['timezone'];
+          calendarDate = day['date']['readable'];
+          calendarHijri = day['date']['hijri']['date'];
+          calendarZone = day['meta']['timezone'];
         }
       }
     }
@@ -81,7 +88,14 @@ class PrayerRepoImpl implements PrayerRepo {
           await load(DateTime.utc(now.year, now.month + 1));
         } on Exception {/* Keep this month's times available offline. */}
       }
+      // Publish the clock and calendar together. While a refresh is pending,
+      // the existing countdown must still use its original time zone.
+      _location = location;
+      date = calendarDate;
+      hijri = calendarHijri;
+      zone = calendarZone;
       schedule = days;
+      sunrises = sunriseTimes;
       tomorrowFajr = days[key(1)]?.first;
       return right([
         for (var i = 0; i < names.length; i++)

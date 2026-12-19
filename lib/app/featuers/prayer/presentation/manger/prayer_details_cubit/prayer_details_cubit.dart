@@ -47,7 +47,8 @@ class PrayerDetailsCubit extends Cubit<PrayerDetailsCubitState> {
   late final AppLifecycleListener _listener;
   Timer? _timer;
   DateTime? _last;
-  bool _loading = false;
+  Future<void>? _refresh;
+  int _revision = 0;
   PrayerCity? manual;
   String? place;
   bool _selectionLoaded = false;
@@ -60,16 +61,17 @@ class PrayerDetailsCubit extends Cubit<PrayerDetailsCubitState> {
   }
 
   Future<void> recheck() async {
-    if (_loading || isClosed) return;
+    if (_refresh != null || isClosed) return;
+    final revision = ++_revision;
     if (manual == null) {
       final issue = await location.check();
-      if (_loading || isClosed) return;
+      if (revision != _revision || isClosed) return;
       if (issue != null) {
         emit(PrayerLocationNeeded(issue));
         return;
       }
     }
-    if (state is PrayerLocationNeeded ||
+    if (state is! PrayerDetailsCubitSuccess ||
         !DateUtils.isSameDay(_last, prayerRepoImpl.localNow)) {
       await fetchPrayerDetails();
     } else {
@@ -79,9 +81,28 @@ class PrayerDetailsCubit extends Cubit<PrayerDetailsCubitState> {
 
   Future<void> fetchPrayerDetails(
       {bool useDevice = false, PrayerCity? city}) async {
-    if (_loading || isClosed) return;
-    _loading = true;
-    emit(PrayerDetailsCubitLoading());
+    final pending = _refresh;
+    if (pending != null) {
+      await pending;
+      // Pull-to-refresh and resume can share work. Keep explicit location
+      // changes made while the previous refresh was finishing.
+      if (useDevice || city != null) {
+        await fetchPrayerDetails(useDevice: useDevice, city: city);
+      }
+      return;
+    }
+    if (isClosed) return;
+    _revision++;
+    _refresh = _load(useDevice, city).whenComplete(() => _refresh = null);
+    await _refresh;
+  }
+
+  Future<void> _load(bool useDevice, PrayerCity? city) async {
+    final keepTimes = state is PrayerDetailsCubitSuccess &&
+        !useDevice &&
+        city == null &&
+        DateUtils.isSameDay(_last, prayerRepoImpl.localNow);
+    if (!keepTimes) emit(PrayerDetailsCubitLoading());
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!_selectionLoaded) {
@@ -106,7 +127,6 @@ class PrayerDetailsCubit extends Cubit<PrayerDetailsCubitState> {
       if (selected != null) {
         lat = selected.lat;
         lng = selected.lng;
-        place = selected.name;
       } else {
         final issue = await location.check(ask: useDevice);
         if (isClosed) return;
@@ -114,58 +134,76 @@ class PrayerDetailsCubit extends Cubit<PrayerDetailsCubitState> {
           emit(PrayerLocationNeeded(issue));
           return;
         }
-        final position = await location.position();
+        late final Position position;
+        try {
+          position = await location.position();
+        } on LocationServiceDisabledException {
+          if (!isClosed) {
+            emit(const PrayerLocationNeeded(LocationIssue.servicesOff));
+          }
+          return;
+        } catch (_) {
+          final issue = await location.check();
+          if (!isClosed) {
+            emit(PrayerLocationNeeded(issue ?? LocationIssue.unavailable));
+          }
+          return;
+        }
+        if (isClosed) return;
         lat = position.latitude;
         lng = position.longitude;
         if (useDevice) {
           manual = null;
           await prefs.remove('prayerCity');
         }
-        place = null;
       }
       if (isClosed) return;
-      final label = selected == null ? placeName(lat, lng) : null;
+      String? label = selected?.name;
+      List<PrayEntityModel>? published;
+      if (selected == null) {
+        // Geocoding and the calendar run concurrently. If the name arrives
+        // first, publish it with the schedule instead of flashing a fallback.
+        placeName(lat, lng).then((name) {
+          if (name == null || isClosed) return;
+          label = name;
+          final prayers = published;
+          final current = state;
+          if (prayers != null &&
+              current is PrayerDetailsCubitSuccess &&
+              identical(current.prayers, prayers)) {
+            place = name;
+            emit(PrayerDetailsCubitSuccess(prayers));
+          }
+        });
+      }
       final result =
           await prayerRepoImpl.fetchPrayerDrtails(lat: lat, long: lng);
       if (isClosed) return;
       await result.fold<Future<void>>(
         (_) async => emit(PrayerCalendarUnavailable()),
         (prayers) async {
+          published = prayers;
+          place = label;
           _last = prayerRepoImpl.localNow;
           _timer?.cancel();
           _timer = Timer(prayerRepoImpl.untilMidnight, fetchPrayerDetails);
           emit(PrayerDetailsCubitSuccess(prayers));
-          if (label != null) {
-            label.then((name) {
-              if (!isClosed &&
-                  state is PrayerDetailsCubitSuccess &&
-                  identical(
-                      (state as PrayerDetailsCubitSuccess).prayers, prayers) &&
-                  name != null) {
-                place = name;
-                emit(PrayerDetailsCubitSuccess(prayers));
-              }
-            });
+          try {
+            await Future.wait([
+              updatePrayerTimes(prayerRepoImpl.schedule, prayerRepoImpl.zone),
+              notificationRepo.refresh(
+                  prayerRepoImpl.schedule, prayerRepoImpl.zone,
+                  sunrises: prayerRepoImpl.sunrises),
+            ]);
+          } catch (error) {
+            // An alert or widget failure cannot invalidate the GPS fix.
+            debugPrint('Prayer updates failed: $error');
           }
-          await Future.wait([
-            updatePrayerTimes(prayers, prayerRepoImpl.date ?? '',
-                schedule: prayerRepoImpl.schedule, zone: prayerRepoImpl.zone),
-            notificationRepo.refresh(
-                prayerRepoImpl.schedule, prayerRepoImpl.zone),
-          ]);
         },
       );
-    } on LocationServiceDisabledException {
-      if (!isClosed) {
-        emit(const PrayerLocationNeeded(LocationIssue.servicesOff));
-      }
-    } catch (_) {
-      final issue = await location.check();
-      if (!isClosed) {
-        emit(PrayerLocationNeeded(issue ?? LocationIssue.unavailable));
-      }
-    } finally {
-      _loading = false;
+    } catch (error) {
+      debugPrint('Prayer calendar failed: $error');
+      if (!isClosed) emit(PrayerCalendarUnavailable());
     }
   }
 }

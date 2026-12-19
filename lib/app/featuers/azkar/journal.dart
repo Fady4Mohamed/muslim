@@ -19,6 +19,8 @@ class Journal {
   Journal(this.store, this.day);
   final SharedPreferences store;
   final int day;
+  // A reader can also open directly from a notification, above either tab.
+  static final completions = ValueNotifier<int>(0);
 
   List<String> _read(String key) => store.getStringList(key) ?? [];
   int progress(String key) {
@@ -32,6 +34,25 @@ class Journal {
       store.setStringList(key, ['$day', '$value']);
 
   bool done(int id) => progress('streak.$id') > 0;
+  int get dailyCount => (done(1) ? 1 : 0) + (done(2) ? 1 : 0);
+
+  /// Seven civil days ending today. Include the consecutive run from older
+  /// installations, which stored its length and final day but no history.
+  Set<int> readingWeek(int id) {
+    final days = _read('week.$id').map(int.tryParse).whereType<int>().toSet();
+    final record = _read('streak.$id');
+    if (record.length == 2) {
+      final end = int.tryParse(record.first);
+      final length = (int.tryParse(record.last) ?? 0).clamp(0, 7);
+      if (end != null) {
+        for (var i = 0; i < length; i++) {
+          days.add(end - i);
+        }
+      }
+    }
+    return days..removeWhere((d) => d < day - 6 || d > day);
+  }
+
   int streak(int id) {
     final record = _read('streak.$id');
     if (record.length != 2 || !{'$day', '${day - 1}'}.contains(record.first)) {
@@ -42,9 +63,12 @@ class Journal {
 
   Future<void> complete(int id) async {
     if ((id == 1 || id == 2) && !done(id)) {
+      final days = readingWeek(id)..add(day);
       await save('streak.$id', streak(id) + 1);
+      await store.setStringList('week.$id', [for (final d in days) '$d']);
     }
     await save('reader.$id', 0);
+    if (id == 1 || id == 2) completions.value++;
   }
 }
 
@@ -75,8 +99,9 @@ class Library {
 }
 
 class Today extends StatefulWidget {
-  const Today({super.key, required this.builder});
+  const Today({super.key, required this.builder, this.showStreaks = false});
   final Widget Function(Journal journal) builder;
+  final bool showStreaks;
   @override
   State<Today> createState() => _TodayState();
 }
@@ -123,9 +148,14 @@ class _TodayState extends State<Today> {
           if (!result.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
+          final journal = Journal(result.requireData, _day);
           return KeyedSubtree(
               key: ValueKey(_day),
-              child: widget.builder(Journal(result.requireData, _day)));
+              child: widget.showStreaks
+                  ? ListenableBuilder(
+                      listenable: Journal.completions,
+                      builder: (_, __) => widget.builder(journal))
+                  : widget.builder(journal));
         },
       );
 }

@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:audio_service/audio_service.dart';
+import 'package:quran/quran.dart' as q;
 import 'support/test_audio.dart';
 import 'package:muslim/app/core/utils/appearance.dart';
 import 'package:muslim/app/featuers/quran/quran_view.dart';
@@ -12,6 +15,119 @@ void main() {
   late RecitationTiming data;
   setUpAll(() async {
     data = await RecitationTiming.load(26);
+  });
+
+  testWidgets(
+      'Leaving the reader keeps one player and reopening follows native controls',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(
+        {'language': 'en', 'quran.bookmark': 26001});
+    final prefs = AppPreferences(await SharedPreferences.getInstance());
+    final audio = TestAudio();
+    var created = 0;
+    final session = RecitationSession(createPlayer: () {
+      created++;
+      return audio;
+    });
+    addTearDown(session.dispose);
+    await tester.binding.setSurfaceSize(const Size(350, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(RepositoryProvider.value(
+        value: session,
+        child: PreferencesScope(
+            settings: prefs, child: const MaterialApp(home: QuranView()))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue reading'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await tester.pumpAndSettle();
+    final media = audio.tag as MediaItem;
+    expect(media.id, recitationUrl(26));
+    expect(media.title, 'Surah ${q.getSurahName(26)}');
+    expect(media.artist, 'Yasser Al-Dosari');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(audio.playing, isTrue);
+    expect(audio.hasListener, isFalse);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    // The OS can pause or seek while the reader has no listeners.
+    await session.pause();
+    final verseStart = Duration(
+        milliseconds: data.entries.firstWhere((e) => e.verse == 171).start);
+    await session.seek(verseStart + const Duration(seconds: 15));
+    await session.rewind();
+    expect(audio.position, verseStart);
+    expect(audio.playing, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Play'), findsOneWidget);
+    await tester.tap(find.text('Yasser Al-Dosari'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(find.text('Verse 171').hitTestable(), findsNWidgets(2));
+    await tester.tap(find.byTooltip('Play'));
+    await tester.pumpAndSettle();
+    expect(audio.playing, isTrue);
+    expect(created, 1);
+    expect(audio.clocks, 1);
+    expect(audio.loads, 1);
+    await tester.tap(find.byTooltip('Stop recitation'));
+    await tester.pumpAndSettle();
+    expect(audio.playing, isFalse);
+    expect(find.byType(Slider), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Stop recitation'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('Background rewind is exposed, keeps playing and stops at zero',
+      () async {
+    final audio = TestAudio();
+    final session = RecitationSession(createPlayer: () => audio);
+    addTearDown(session.dispose);
+    await session.toggle(18, english: false);
+    final state = session.playbackState.value;
+    expect(state.controls.first.action, MediaAction.rewind);
+    expect(state.androidCompactActionIndices, contains(0));
+    expect(session.mediaItem.value!.duration, audio.duration);
+    await session.seek(const Duration(seconds: 22));
+    await session.rewind();
+    expect(
+        session.playbackState.value.updatePosition, const Duration(seconds: 7));
+    await session.rewind();
+    expect(audio.position, Duration.zero);
+    expect(audio.playing, isTrue);
+    await session.stop();
+    expect(session.playbackState.value.controls, isEmpty);
+    expect(session.mediaItem.value, isNull);
+  });
+
+  test(
+      'A stop during loading prevents a late start, then another surah can play',
+      () async {
+    final audio = TestAudio()..loadGate = Completer<void>();
+    final session = RecitationSession(createPlayer: () => audio);
+    addTearDown(session.dispose);
+    final pending = session.toggle(26, english: false);
+    await Future<void>.delayed(Duration.zero);
+    expect(audio.loads, 1);
+    final media = audio.tag as MediaItem;
+    expect(media.title, 'سورة ${q.getSurahNameArabic(26)}');
+    expect(media.artist, 'ياسر الدوسري');
+    await session.stop();
+    audio.loadGate!.complete();
+    await pending;
+    expect(session.number, isNull);
+    expect(audio.playing, isFalse);
+    await session.toggle(18, english: true);
+    expect(session.number, 18);
+    expect(audio.playing, isTrue);
+    await session.toggle(26, english: true);
+    expect(session.number, 26);
+    expect(audio.loads, 3);
+    expect(audio.playing, isTrue);
   });
 
   testWidgets('Rapid pause and seek taps keep the timeline mounted and stable',

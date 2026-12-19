@@ -1,9 +1,12 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'design.dart';
 import '../featuers/azkar/ui/azkar_view.dart';
 import '../featuers/home/presentation/home_view.dart';
 import '../featuers/prayer/presentation/view/prayer_view.dart';
+import '../featuers/prayer/presentation/manger/prayer_details_cubit/prayer_details_cubit.dart';
+import '../featuers/qibla/logic/cubit/qiblah_cubit.dart';
 import '../featuers/quran/quran_view.dart';
 import '../featuers/qibla/presentation/qiblah_view.dart';
 
@@ -31,19 +34,16 @@ class _NavigationState extends State<CustomPageNavigationBar> {
         },
         child: Scaffold(
           extendBody: true,
-          body: AnimatedSwitcher(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 320),
-              switchInCurve: Curves.easeOutCubic,
-              transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                      position:
-                          Tween(begin: const Offset(0, .035), end: Offset.zero)
-                              .animate(animation),
-                      child: child)),
-              child: pages[index]),
+          // The page animation replaces its child on each selection. Keep the
+          // lazy Qibla controller above that boundary, including pending fixes.
+          body: BlocProvider(
+              create: (context) => QiblahCubit(
+                  access: context.read<PrayerDetailsCubit>().location),
+              child: ContentEntrance(
+                  key: ValueKey(index),
+                  distance: 9,
+                  duration: const Duration(milliseconds: 270),
+                  child: pages[index])),
           bottomNavigationBar: _GlassTabs(
               index: index, onChanged: (i) => setState(() => index = i)),
         ));

@@ -149,7 +149,8 @@ class _CounterState extends State<_Counter>
                     style: Theme.of(context).textTheme.titleMedium)),
           const SizedBox(height: 10),
           Center(
-              child: AnimatedSwitcher(
+              child: ContentEntrance(
+                  key: ValueKey(complete),
                   duration: duration,
                   child: Text(
                     complete
@@ -158,7 +159,6 @@ class _CounterState extends State<_Counter>
                         : context.tr(
                             'بقي ${target - count % target} لتتفتّح الزهرة',
                             '${target - count % target} more until your flower blooms'),
-                    key: ValueKey(complete),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: colors.primary),
                   ))),

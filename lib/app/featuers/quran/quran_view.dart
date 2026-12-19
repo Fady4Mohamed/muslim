@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'recitation_service.dart';
 import 'recitation_timing.dart';
 import 'package:muslim/app/shared/design.dart';
 import '../azkar/journal.dart' show Today;
@@ -9,8 +12,11 @@ import 'package:just_audio/just_audio.dart';
 import 'package:quran/quran.dart' as q;
 import 'package:shared_preferences/shared_preferences.dart';
 
+export 'recitation_service.dart' show recitationUrl;
+
 part 'reader.dart';
 part 'player.dart';
+part 'recitation_session.dart';
 
 int dailySurah(DateTime day) {
   if (day.weekday == DateTime.friday) return 18;
@@ -20,9 +26,6 @@ int dailySurah(DateTime day) {
   final index = (days - days ~/ 7 - (day.weekday > 5 ? 1 : 0)) % 113 + 1;
   return index >= 18 ? index + 1 : index;
 }
-
-String recitationUrl(int number) =>
-    'https://server11.mp3quran.net/yasser/${number.toString().padLeft(3, '0')}.mp3';
 
 void _open(BuildContext context, int number, [int verse = 1]) {
   Navigator.push(context,
@@ -126,8 +129,7 @@ class _QuranState extends State<QuranView> {
     final colors = theme.colorScheme;
     return Scaffold(
         appBar: PageHeader(title: context.tr('القرآن الكريم', 'Quran')),
-        body: SafeArea(
-            bottom: false,
+        body: _QuranBody(
             child: ListView.builder(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
@@ -240,5 +242,78 @@ class _QuranState extends State<QuranView> {
                                 colors.outlineVariant.withValues(alpha: 0.55))
                       ]));
                 })));
+  }
+}
+
+class _QuranBody extends StatelessWidget {
+  const _QuranBody({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final session = context.read<RecitationSession?>();
+    final colors = Theme.of(context).colorScheme;
+    return SafeArea(
+      bottom: false,
+      child: Column(children: [
+        if (session != null)
+          ListenableBuilder(
+            listenable: session._changes,
+            builder: (context, _) {
+              final number = session.number;
+              if (number == null) return const SizedBox.shrink();
+              final playing = session.playing;
+              final label = session._failed
+                  ? context.tr('إعادة المحاولة', 'Retry')
+                  : playing
+                      ? context.tr('إيقاف مؤقت', 'Pause')
+                      : context.tr('تشغيل', 'Play');
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                child: Material(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(18),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                    leading: IconButton.filled(
+                      tooltip: label,
+                      onPressed: session._loading
+                          ? null
+                          : () =>
+                              session.toggle(number, english: context.english),
+                      icon: Icon(session._failed
+                          ? Icons.refresh_rounded
+                          : playing
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded),
+                    ),
+                    title: Text(_name(context, number),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(
+                        session._failed
+                            ? context.tr('تعذّر البث', 'Stream unavailable')
+                            : session._loading
+                                ? context.tr('جارٍ التحميل…', 'Loading…')
+                                : context.tr(
+                                    'ياسر الدوسري', 'Yasser Al-Dosari'),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1),
+                    onTap: () => _open(context, number),
+                    trailing: IconButton(
+                      tooltip: context.tr('إيقاف التلاوة', 'Stop recitation'),
+                      onPressed: session.stop,
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        Expanded(child: child),
+      ]),
+    );
   }
 }

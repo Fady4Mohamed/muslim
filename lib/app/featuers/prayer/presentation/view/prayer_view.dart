@@ -94,7 +94,8 @@ class PrayerPanel extends StatelessWidget {
                 Text(context.tr('جارٍ تحميل المواقيت', 'Loading prayer times')),
               ]))));
     }
-    return AnimatedSwitcher(
+    return ContentEntrance(
+        key: ValueKey(state.runtimeType),
         duration: MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : const Duration(milliseconds: 240),
@@ -213,11 +214,11 @@ class _ScheduleState extends State<_Schedule> {
                                           AlignmentDirectional.centerStart,
                                       child: FittedBox(
                                           fit: BoxFit.scaleDown,
-                                          child: AnimatedSwitcher(
+                                          child: ContentEntrance(
+                                              key: ValueKey(moment.index),
                                               duration: const Duration(
                                                   milliseconds: 260),
                                               child: Text(names[moment.index],
-                                                  key: ValueKey(moment.index),
                                                   style: const TextStyle(
                                                       fontSize: 31,
                                                       fontWeight:

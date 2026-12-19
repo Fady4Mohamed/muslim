@@ -14,22 +14,63 @@ double qiblaBearing(double latitude, double longitude) =>
     Geolocator.bearingBetween(latitude, longitude, 21.422487, 39.826206) % 360;
 
 class QiblahCubit extends Cubit<QiblahState> {
+  static const _freshFor = Duration(minutes: 5);
+  static const _fallbackLimit = Duration(minutes: 30);
+
   QiblahCubit({LocationAccess? access})
       : location = access ?? LocationAccess.shared,
         super(QiblahInitial()) {
-    _listener = AppLifecycleListener(
-        onResume: () => getQiblaDirection(), onPause: _stopReading);
+    _listener = AppLifecycleListener(onPause: _pause, onResume: _resume);
   }
+
   final LocationAccess location;
   late final AppLifecycleListener _listener;
   StreamSubscription<CompassEvent>? _subscription;
-  int _generation = 0;
+  Timer? _stopTimer;
+  Future<void>? _pending;
+  bool _visible = false;
+  bool _paused = false;
+  bool? _supported;
+  QiblahNorth? _north;
+  DateTime? _fixedAt;
+  DateTime? _retryAfter;
 
-  Future<void> _stopReading() async {
-    _generation++;
+  bool get _active => _visible && !_paused && !isClosed;
+  Duration get _age => DateTime.now().difference(_fixedAt!).abs();
+
+  Future<void> show() async {
+    _visible = true;
+    _stopTimer?.cancel();
+    if (_active) await getQiblaDirection(refresh: false);
+  }
+
+  void hide() {
+    _visible = false;
+    // Avoid tearing down and reopening the native event channel for a
+    // momentary tab switch. A real app pause always stops it immediately.
+    if (_subscription != null) {
+      _stopTimer?.cancel();
+      _stopTimer = Timer(const Duration(milliseconds: 350), _stopReading);
+    }
+  }
+
+  void _pause() {
+    _paused = true;
+    _stopReading();
+  }
+
+  void _resume() {
+    _paused = false;
+    if (_visible) show();
+  }
+
+  void _stopReading() {
+    _stopTimer?.cancel();
     final old = _subscription;
     _subscription = null;
-    await old?.cancel();
+    unawaited(old?.cancel());
+    // A heading from before a pause is no longer a reliable turn direction.
+    if (!isClosed && state is QiblahLoaded) emit(_north!);
   }
 
   Future<bool> _headingAvailable() async {
@@ -45,57 +86,103 @@ class QiblahCubit extends Cubit<QiblahState> {
     return false;
   }
 
-  Future<void> getQiblaDirection({bool ask = false}) async {
-    if (isClosed) return;
-    final stopped = _stopReading();
-    final generation = _generation;
-    bool active() => !isClosed && generation == _generation;
-    if (state is! QiblahNorth) emit(QiblahLoading());
-    await stopped;
-    if (!active()) return;
-    final issue = await location.check(ask: ask);
-    if (!active()) return;
-    if (issue != null) {
-      emit(QiblahNeedsLocation(issue));
+  Future<void> getQiblaDirection({bool ask = false, bool refresh = true}) {
+    if (isClosed) return Future.value();
+    return _pending ??=
+        _resolve(ask, refresh).whenComplete(() => _pending = null);
+  }
+
+  void _locationIssue(LocationIssue issue) {
+    _stopReading();
+    _retryAfter = issue == LocationIssue.unavailable
+        ? DateTime.now().add(const Duration(seconds: 10))
+        : null;
+    if (issue == LocationIssue.unavailable &&
+        _north != null &&
+        _age < _fallbackLimit) {
+      final fallback = QiblahNorth(_north!.bearing, lastKnown: true);
+      _north = fallback;
+      emit(fallback);
       return;
     }
+    _north = null;
+    _fixedAt = null;
+    emit(QiblahNeedsLocation(issue));
+  }
 
-    late final Position fix;
-    try {
-      fix = await location.position();
-    } catch (_) {
-      if (!active()) return;
-      final problem = await location.check();
-      if (active()) {
-        emit(QiblahNeedsLocation(problem ?? LocationIssue.unavailable));
+  Future<void> _resolve(bool ask, bool refresh) async {
+    final stale = _north != null && _age >= _freshFor;
+    if (stale) {
+      _stopReading();
+      if (_age >= _fallbackLimit) {
+        _north = null;
+        emit(QiblahLoading());
+      } else {
+        emit(QiblahNorth(_north!.bearing, lastKnown: true));
       }
-      return;
     }
-    if (!active()) return;
-    final bearing = qiblaBearing(fix.latitude, fix.longitude);
-    if (!bearing.isFinite) {
-      emit(QiblahNeedsLocation(LocationIssue.unavailable));
+    if (_north == null && (state is QiblahInitial || ask || refresh)) {
+      emit(QiblahLoading());
+    }
+    final issue = await location.check(ask: ask);
+    if (isClosed) return;
+    if (issue != null) {
+      _locationIssue(issue);
       return;
     }
 
-    // A location alone is enough for a north-up dial. Only a real heading
-    // can support relative turn instructions and alignment feedback.
-    final north = QiblahNorth(bearing);
-    emit(north);
+    // Recheck access every visit, but only acquire GPS on first use, expiry
+    // or an explicit refresh. A fix already started can finish off-screen.
+    if (!refresh &&
+        !ask &&
+        _retryAfter?.isAfter(DateTime.now()) == true &&
+        state is! QiblahLoading) {
+      return;
+    }
+    if (refresh || _north == null || _north!.lastKnown || stale) {
+      late final Position fix;
+      try {
+        fix = await location.position();
+      } catch (_) {
+        if (isClosed) return;
+        final problem = await location.check();
+        if (!isClosed) _locationIssue(problem ?? LocationIssue.unavailable);
+        return;
+      }
+      if (isClosed) return;
+      final bearing = qiblaBearing(fix.latitude, fix.longitude);
+      if (!bearing.isFinite) {
+        _locationIssue(LocationIssue.unavailable);
+        return;
+      }
+      _fixedAt = DateTime.now();
+      _retryAfter = null;
+      final north = QiblahNorth(bearing);
+      _north = north;
+      emit(north);
+    }
+    await _startReading();
+  }
+
+  Future<void> _startReading() async {
+    if (!_active || _subscription != null) return;
     try {
-      if (!await _headingAvailable() || !active()) return;
+      _supported ??= await _headingAvailable();
+      if (_supported != true || !_active) return;
       _subscription = FlutterCompass.events?.listen((event) {
-        if (!active()) return;
+        if (!_active) return;
         final heading = event.heading;
+        final north = _north!;
         if (heading == null || !heading.isFinite) {
           emit(north);
           return;
         }
-        emit(QiblahLoaded(heading - bearing));
+        emit(QiblahLoaded(heading - north.bearing));
       }, onError: (Object error) {
-        if (active()) emit(north);
+        if (_active) emit(_north!);
       }, onDone: () {
-        if (active()) emit(north);
+        _subscription = null;
+        if (!isClosed && _north != null) emit(_north!);
       });
     } on PlatformException catch (_) {
       // Keep the calculated bearing if sensor access fails.
@@ -105,9 +192,10 @@ class QiblahCubit extends Cubit<QiblahState> {
   }
 
   @override
-  Future<void> close() async {
+  Future<void> close() {
+    _visible = false;
     _listener.dispose();
-    await _stopReading();
+    _stopReading();
     return super.close();
   }
 }

@@ -25,6 +25,13 @@ void main() {
     final dial = tester.widget<AnimatedRotation>(find.byType(AnimatedRotation));
     expect(dial.turns * 360, closeTo(bearing, .5));
     debugPrint('North-up Qibla ${dial.turns * 360}°');
+    for (final tab in [0, 1, 2, 3, 1, 0]) {
+      await tester.tap(find.byKey(ValueKey('tab-$tab')));
+      await tester.pump(const Duration(milliseconds: 25));
+      await tester.tap(find.byKey(const ValueKey('tab-4')));
+      await tester.pump(const Duration(milliseconds: 25));
+      expect(result, findsOneWidget);
+    }
     await tester.tap(find.byIcon(Icons.my_location_outlined));
     await tester.pump(const Duration(seconds: 1));
     expect(result, findsOneWidget,

@@ -12,8 +12,9 @@ class QiblahLoaded extends QiblahState {
 }
 
 class QiblahNorth extends QiblahState {
-  QiblahNorth(this.bearing);
+  QiblahNorth(this.bearing, {this.lastKnown = false});
   final double bearing;
+  final bool lastKnown;
 }
 
 class QiblahNeedsLocation extends QiblahState {

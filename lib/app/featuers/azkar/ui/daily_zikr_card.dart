@@ -27,12 +27,12 @@ class DailyZikrCard extends StatelessWidget {
                         color: colors.onSecondaryContainer)),
                 const SizedBox(width: 14),
                 Expanded(
-                    child: AnimatedSwitcher(
+                    child: ContentEntrance(
+                  key: ValueKey(i),
                   duration: MediaQuery.disableAnimationsOf(context)
                       ? Duration.zero
                       : const Duration(milliseconds: 280),
                   child: Align(
-                      key: ValueKey(i),
                       alignment: AlignmentDirectional.centerStart,
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

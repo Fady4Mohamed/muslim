@@ -3,6 +3,7 @@ import '../../../shared/design.dart';
 import '../../azkar/journal.dart';
 import '../../azkar/ui/azkar_page.dart';
 import '../../azkar/ui/daily_zikr_card.dart';
+import '../../azkar/ui/reading_progress.dart';
 import '../../azkar/ui/tasbih_view.dart';
 import '../../prayer/presentation/view/prayer_view.dart';
 import '../../quran/quran_view.dart';
@@ -96,6 +97,7 @@ class _DailyAdhkarState extends State<_DailyAdhkar> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Today(
+        showStreaks: true,
         builder: (journal) => Card(
             clipBehavior: Clip.antiAlias,
             child: IntrinsicHeight(
@@ -121,14 +123,24 @@ class _DailyAdhkarState extends State<_DailyAdhkar> {
                             child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
-                                      journal.done(id)
-                                          ? Icons.check_circle_rounded
-                                          : id == 1
-                                              ? Icons.wb_sunny_outlined
-                                              : Icons.nights_stay_outlined,
-                                      color: colors.primary,
-                                      size: 23),
+                                  Row(children: [
+                                    Icon(
+                                        journal.done(id)
+                                            ? Icons.check_circle_rounded
+                                            : id == 1
+                                                ? Icons.wb_sunny_outlined
+                                                : Icons.nights_stay_outlined,
+                                        color: colors.primary,
+                                        size: 23),
+                                    if (journal.streak(id) > 0) ...[
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                          child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: StreakBadge(
+                                                  journal.streak(id)))),
+                                    ]
+                                  ]),
                                   const SizedBox(height: 10),
                                   Text(
                                       id == 1

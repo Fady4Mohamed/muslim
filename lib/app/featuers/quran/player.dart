@@ -12,18 +12,30 @@ class _Player extends StatefulWidget {
 }
 
 class _PlayerState extends State<_Player> {
-  AudioPlayer? player;
-  StreamSubscription<PlayerException>? errors;
-  bool loading = false, failed = false;
-  bool _toggling = false;
-  Duration _length = Duration.zero;
+  late final RecitationSession session;
+  late final bool _ownsSession;
+  bool get selected => session.number == widget.number;
+  AudioPlayer? get player => selected ? session._audio : null;
+  bool get loading => selected && session._loading;
+  bool get failed => selected && session._failed;
+  bool _reportedFailure = false;
   Duration? _pendingSeek;
   bool _seeking = false;
   double? scrubbing;
   StreamSubscription<Duration>? positions;
-  StreamSubscription<ProcessingState>? processing;
   RecitationTiming? timing;
   int? verse;
+
+  @override
+  void initState() {
+    super.initState();
+    final shared =
+        widget.createPlayer == null ? context.read<RecitationSession?>() : null;
+    _ownsSession = shared == null;
+    session = shared ?? RecitationSession(createPlayer: widget.createPlayer);
+    session._changes.addListener(_onChanged);
+    if (player != null) _listen(player!);
+  }
 
   void updateVerse(int? next) {
     if (!mounted || next == verse) return;
@@ -31,86 +43,67 @@ class _PlayerState extends State<_Player> {
     widget.onVerse(next);
   }
 
-  Future<void> syncText(AudioPlayer audio) async {
-    try {
-      final data = await RecitationTiming.load(widget.number);
-      if (!mounted) return;
-      timing = data;
-      positions = audio
-          .createPositionStream(
-              minPeriod: const Duration(milliseconds: 80),
-              maxPeriod: const Duration(milliseconds: 150))
-          .listen((position) {
-        if (!failed &&
-            !_seeking &&
-            audio.processingState == ProcessingState.ready) {
-          updateVerse(data.verseAt(position));
-        }
-      });
-      processing = audio.processingStateStream.listen((state) {
-        if (!_seeking && state == ProcessingState.completed) updateVerse(null);
-      });
-    } catch (error) {
-      // Keep audio usable if the bundled timestamps cannot be read.
-      debugPrint('Recitation timing unavailable: $error');
+  void _syncPosition(Duration position) {
+    if (!failed &&
+        !loading &&
+        !_seeking &&
+        player?.processingState == ProcessingState.ready) {
+      updateVerse(timing?.verseAt(position));
     }
+  }
+
+  void _listen(AudioPlayer audio) {
+    positions = session._positions.listen(_syncPosition);
+    // A paused player might never send a new tick when the reader reopens.
+    RecitationTiming.load(widget.number).then((data) {
+      if (!mounted || !selected) return;
+      timing = data;
+      _syncPosition(audio.position);
+    }).catchError((Object error) {
+      debugPrint('Recitation timing unavailable: $error');
+    });
+  }
+
+  void _onChanged() {
+    final audio = player;
+    if (audio == null) {
+      positions?.cancel();
+      positions = null;
+      scrubbing = null;
+      _pendingSeek = null;
+    } else if (positions == null) {
+      _listen(audio);
+    }
+    if (failed && !_reportedFailure) reportError();
+    _reportedFailure = failed;
+    if (audio == null ||
+        failed ||
+        loading ||
+        audio.processingState == ProcessingState.completed) {
+      updateVerse(null);
+    } else {
+      _syncPosition(audio.position);
+    }
+    setState(() {});
   }
 
   @override
   void dispose() {
     positions?.cancel();
-    processing?.cancel();
-    errors?.cancel();
-    player?.dispose();
+    session._changes.removeListener(_onChanged);
+    if (_ownsSession) session.dispose();
     super.dispose();
   }
 
   void reportError() {
-    if (mounted && !failed) {
-      setState(() => failed = true);
-      updateVerse(null);
-      showNotice(
-          context,
-          context.tr('تعذّر تشغيل التلاوة. تحقق من الاتصال.',
-              'Unable to stream. Check your connection.'),
-          error: true);
-    }
+    showNotice(
+        context,
+        context.tr('تعذّر تشغيل التلاوة. تحقق من الاتصال.',
+            'Unable to stream. Check your connection.'),
+        error: true);
   }
 
-  Future<void> toggle() async {
-    if (_toggling) return;
-    _toggling = true;
-    try {
-      final p = player ??= widget.createPlayer?.call() ?? AudioPlayer();
-      if (errors == null) unawaited(syncText(p));
-      errors ??= p.errorStream.listen((_) => reportError());
-      if (failed || p.processingState == ProcessingState.idle) {
-        setState(() {
-          loading = true;
-          failed = false;
-        });
-        await p.pause();
-        if (!mounted) return;
-        final length = await p
-            .setUrl(recitationUrl(widget.number))
-            .timeout(const Duration(seconds: 25));
-        _length = length ?? p.duration ?? Duration.zero;
-      }
-      if (!mounted || failed) return;
-      if (p.processingState == ProcessingState.completed) {
-        await p.seek(Duration.zero);
-      } else if (p.playing) {
-        await p.pause();
-        return;
-      }
-      if (mounted) unawaited(p.play().catchError((Object _) => reportError()));
-    } catch (_) {
-      reportError();
-    } finally {
-      _toggling = false;
-      if (mounted) setState(() => loading = false);
-    }
-  }
+  void toggle() => session.toggle(widget.number, english: context.english);
 
   // Keep the latest tap visible while the native player finishes a seek.
   // Serializing requests prevents a slower first seek overriding a second tap.
@@ -132,13 +125,13 @@ class _PlayerState extends State<_Player> {
       while (mounted && _pendingSeek != null) {
         final requested = _pendingSeek!;
         await p.seek(requested);
-        if (!mounted || failed) return;
+        if (!mounted || failed || !selected) return;
         if (_pendingSeek != requested) continue;
         updateVerse(requested == duration ? null : timing?.verseAt(requested));
         break;
       }
     } catch (_) {
-      reportError();
+      if (mounted && selected) reportError();
     } finally {
       _seeking = false;
       if (mounted) setState(() => _pendingSeek = null);
@@ -151,6 +144,20 @@ class _PlayerState extends State<_Player> {
   Widget build(BuildContext context) {
     final p = player;
     final colors = Theme.of(context).colorScheme;
+    final playing = selected && session.playing;
+    final buffering = loading ||
+        (!failed && playing && p?.processingState == ProcessingState.buffering);
+    final duration = selected ? session.duration : Duration.zero;
+    final ready = duration > Duration.zero && !failed && !loading;
+    final label = failed
+        ? context.tr('إعادة المحاولة', 'Retry')
+        : playing
+            ? context.tr('إيقاف مؤقت', 'Pause')
+            : context.tr('تشغيل', 'Play');
+    final stop = IconButton(
+        tooltip: context.tr('إيقاف التلاوة', 'Stop recitation'),
+        onPressed: session.stop,
+        icon: const Icon(Icons.stop_rounded));
     return Material(
         color: colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
@@ -162,129 +169,104 @@ class _PlayerState extends State<_Player> {
             child: Padding(
                 padding: EdgeInsets.fromLTRB(20, 10, 20,
                     MediaQuery.paddingOf(context).bottom > 0 ? 2 : 10),
-                child: StreamBuilder(
-                    stream: p?.playerStateStream,
-                    builder: (_, state) {
-                      final playing = p != null &&
-                          p.playing &&
-                          p.processingState != ProcessingState.completed;
-                      final buffering = loading ||
-                          (!failed &&
-                              playing &&
-                              p.processingState == ProcessingState.buffering);
-                      final duration = p?.duration ?? _length;
-                      final ready =
-                          duration > Duration.zero && !failed && !loading;
-                      final label = failed
-                          ? context.tr('إعادة المحاولة', 'Retry')
-                          : playing
-                              ? context.tr('إيقاف مؤقت', 'Pause')
-                              : context.tr('تشغيل', 'Play');
-                      return Column(mainAxisSize: MainAxisSize.min, children: [
-                        Row(children: [
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(
-                                    context.tr(
-                                        'ياسر الدوسري', 'Yasser Al-Dosari'),
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14)),
-                                const SizedBox(height: 4),
-                                if (!failed &&
-                                    !buffering &&
-                                    verse != null &&
-                                    verse! > 0)
-                                  Text(context.tr('آية $verse', 'Verse $verse'),
-                                      style: TextStyle(
-                                          color: colors.primary, fontSize: 13))
-                                else
-                                  Text(
-                                      failed
-                                          ? context.tr('تعذّر البث',
-                                              'Stream unavailable')
-                                          : buffering
-                                              ? context.tr(
-                                                  'جارٍ التحميل…', 'Loading…')
-                                              : context.tr(
-                                                  'تلاوة السورة', 'Full surah'),
-                                      style: TextStyle(
-                                          color: failed
-                                              ? colors.error
-                                              : colors.onSurfaceVariant,
-                                          fontSize: 12))
-                              ])),
-                          Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (ready)
-                                      IconButton(
-                                          tooltip: context.tr('رجوع ١٠ ثوانٍ',
-                                              'Back 10 seconds'),
-                                          onPressed: () => seek(
-                                              (_pendingSeek ?? p!.position) -
-                                                  const Duration(seconds: 10),
-                                              duration),
-                                          icon: const Icon(
-                                              Icons.replay_10_rounded)),
-                                    _PlayControl(
-                                      playing: playing,
-                                      loading: loading,
-                                      failed: failed,
-                                      label: label,
-                                      onTap: toggle,
-                                    ),
-                                    if (ready)
-                                      IconButton(
-                                          tooltip: context.tr('تقديم ١٠ ثوانٍ',
-                                              'Forward 10 seconds'),
-                                          onPressed: () => seek(
-                                              (_pendingSeek ?? p!.position) +
-                                                  const Duration(seconds: 10),
-                                              duration),
-                                          icon: const Icon(
-                                              Icons.forward_10_rounded))
-                                  ]))
-                        ]),
-                        if (widget.resumeFollowing != null)
-                          TextButton.icon(
-                              onPressed: widget.resumeFollowing,
-                              icon: const Icon(
-                                  Icons.vertical_align_center_rounded,
-                                  size: 18),
-                              label: Text(context.tr(
-                                  'متابعة التلاوة', 'Follow recitation'))),
-                        if (ready)
-                          Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: StreamBuilder(
-                                  stream: p!.positionStream,
-                                  builder: (_, __) {
-                                    final fraction = scrubbing ??
-                                        ((_pendingSeek ?? p.position)
-                                                    .inMicroseconds /
-                                                duration.inMicroseconds)
-                                            .clamp(0.0, 1.0);
-                                    return Row(children: [
-                                      Text(time(duration * fraction),
-                                          style: const TextStyle(fontSize: 12)),
-                                      Expanded(
-                                          child: Slider(
-                                              value: fraction,
-                                              onChanged: (v) =>
-                                                  setState(() => scrubbing = v),
-                                              onChangeEnd: (v) => seek(
-                                                  duration * v, duration))),
-                                      Text(time(duration),
-                                          style: const TextStyle(fontSize: 12))
-                                    ]);
-                                  }))
-                      ]);
-                    }))));
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(children: [
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text(context.tr('ياسر الدوسري', 'Yasser Al-Dosari'),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w600, fontSize: 14)),
+                          const SizedBox(height: 4),
+                          if (!failed &&
+                              !buffering &&
+                              verse != null &&
+                              verse! > 0)
+                            Text(context.tr('آية $verse', 'Verse $verse'),
+                                style: TextStyle(
+                                    color: colors.primary, fontSize: 13))
+                          else
+                            Text(
+                                failed
+                                    ? context.tr(
+                                        'تعذّر البث', 'Stream unavailable')
+                                    : buffering
+                                        ? context.tr(
+                                            'جارٍ التحميل…', 'Loading…')
+                                        : context.tr(
+                                            'تلاوة السورة', 'Full surah'),
+                                style: TextStyle(
+                                    color: failed
+                                        ? colors.error
+                                        : colors.onSurfaceVariant,
+                                    fontSize: 12))
+                        ])),
+                    Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (selected && !ready) stop,
+                          if (ready)
+                            IconButton(
+                                tooltip: context.tr(
+                                    'رجوع ١٠ ثوانٍ', 'Back 10 seconds'),
+                                onPressed: () => seek(
+                                    (_pendingSeek ?? p!.position) -
+                                        const Duration(seconds: 10),
+                                    duration),
+                                icon: const Icon(Icons.replay_10_rounded)),
+                          _PlayControl(
+                            playing: playing,
+                            loading: loading,
+                            failed: failed,
+                            label: label,
+                            onTap: toggle,
+                          ),
+                          if (ready)
+                            IconButton(
+                                tooltip: context.tr(
+                                    'تقديم ١٠ ثوانٍ', 'Forward 10 seconds'),
+                                onPressed: () => seek(
+                                    (_pendingSeek ?? p!.position) +
+                                        const Duration(seconds: 10),
+                                    duration),
+                                icon: const Icon(Icons.forward_10_rounded))
+                        ]))
+                  ]),
+                  if (widget.resumeFollowing != null)
+                    TextButton.icon(
+                        onPressed: widget.resumeFollowing,
+                        icon: const Icon(Icons.vertical_align_center_rounded,
+                            size: 18),
+                        label: Text(
+                            context.tr('متابعة التلاوة', 'Follow recitation'))),
+                  if (ready)
+                    Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: StreamBuilder(
+                            stream: session._positions,
+                            builder: (_, __) {
+                              final fraction = scrubbing ??
+                                  ((_pendingSeek ?? p!.position)
+                                              .inMicroseconds /
+                                          duration.inMicroseconds)
+                                      .clamp(0.0, 1.0);
+                              return Row(children: [
+                                Text(time(duration * fraction),
+                                    style: const TextStyle(fontSize: 12)),
+                                Expanded(
+                                    child: Slider(
+                                        value: fraction,
+                                        onChanged: (v) =>
+                                            setState(() => scrubbing = v),
+                                        onChangeEnd: (v) =>
+                                            seek(duration * v, duration))),
+                                Text(time(duration),
+                                    style: const TextStyle(fontSize: 12)),
+                                stop
+                              ]);
+                            }))
+                ]))));
   }
 }
 
@@ -336,14 +318,9 @@ class _PlayControl extends StatelessWidget {
             onPressed: loading ? null : onTap,
             color: ink,
             padding: EdgeInsets.zero,
-            icon: AnimatedSwitcher(
+            icon: ContentEntrance(
+                key: ValueKey((loading, playing, failed)),
                 duration: duration,
-                switchInCurve: Curves.easeOutCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(
-                        scale: Tween(begin: .72, end: 1.0).animate(animation),
-                        child: child)),
                 child: loading
                     ? SizedBox.square(
                         dimension: 22,
@@ -352,7 +329,6 @@ class _PlayControl extends StatelessWidget {
                             color: ink,
                             strokeCap: StrokeCap.round))
                     : Transform.translate(
-                        key: ValueKey(label),
                         offset: !failed && !playing
                             ? const Offset(1, 0)
                             : Offset.zero,

@@ -9,6 +9,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('Weekly history preserves gaps, migrations and individual readings',
+      () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('streak.1', ['98', '8']);
+    final today = Journal(prefs, 100);
+    expect(today.readingWeek(1), {94, 95, 96, 97, 98});
+    await today.save('reader.1', 3);
+    await today.complete(3);
+    expect(today.dailyCount, 0);
+    await today.complete(1);
+    await today.complete(1);
+    expect(today.dailyCount, 1);
+    expect(today.streak(1), 1);
+    expect(today.readingWeek(1), {94, 95, 96, 97, 98, 100});
+    await today.complete(2);
+    expect(today.dailyCount, 2);
+    expect(today.readingWeek(2), {100});
+    expect(Journal(prefs, 101).readingWeek(1), {95, 96, 97, 98, 100});
+  });
+
   test('morning and evening have independent, once-per-day streaks', () async {
     final prefs = await SharedPreferences.getInstance();
     final start = civilDay(DateTime(2026, 12, 31, 23, 59));

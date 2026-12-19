@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:muslim/app/shared/design.dart';
 import '../journal.dart';
 import 'azkar_name_button.dart';
+import 'adhkar_reminders.dart';
+import 'reading_progress.dart';
 import 'tasbih_view.dart';
 
 class AzkarView extends StatefulWidget {
@@ -15,11 +17,14 @@ class _AzkarViewState extends State<AzkarView> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: PageHeader(title: context.tr('الأذكار', 'Adhkar')),
+      appBar: PageHeader(
+          title: context.tr('الأذكار', 'Adhkar'),
+          actions: const [AdhkarRemindersButton()]),
       body: SafeArea(
           bottom: false,
           top: false,
           child: Today(
+              showStreaks: true,
               builder: (journal) => FutureBuilder(
                     future: Library.names,
                     builder: (context, result) {
@@ -82,17 +87,17 @@ class _AzkarViewState extends State<AzkarView> {
                               Padding(
                                   padding:
                                       const EdgeInsets.only(top: 24, bottom: 8),
-                                  child: Text(
-                                      model.id == 1
-                                          ? context.tr(
-                                              'ورد اليوم', 'Daily practice')
-                                          : context.tr('أذكار المناسبات',
+                                  child: model.id == 1
+                                      ? DailyPracticeHeader(journal)
+                                      : Text(
+                                          context.tr('أذكار المناسبات',
                                               'Throughout the day'),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                              fontWeight: FontWeight.w600))),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                  fontWeight:
+                                                      FontWeight.w600))),
                             if (model.id! > 3)
                               Divider(
                                   height: 1,

@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../notification/data/repositories/notification_repo_impl.dart';
 import 'package:muslim/app/shared/design.dart';
 import '../journal.dart';
 import 'labels.dart';
+import 'reading_notice.dart';
 import '../models/azkar_details_model.dart';
 
 class AzkarDetailsCard extends StatefulWidget {
@@ -24,20 +29,29 @@ class _AzkarDetailsCardState extends State<AzkarDetailsCard> {
   bool saving = false;
 
   void move(int delta) {
+    if (saving || index + delta < 0 || index + delta >= widget.details.length) {
+      return;
+    }
     setState(() => index += delta);
     widget.journal.save(key, index);
   }
 
   Future<void> finish() async {
+    if (saving) return;
     setState(() => saving = true);
-    await widget.journal.complete(widget.id);
-    if (!mounted) return;
-    final days = widget.journal.streak(widget.id);
-    final message =
-        context.tr('تقبّل الله منك', 'May Allah accept your worship');
-    showNotice(context,
-        days > 0 ? '$message · ${streakLabel(context, days)}' : message,
-        icon: Icons.check_circle_outline_rounded);
+    final journal = widget.journal;
+    final id = widget.id;
+    final daily = id == 1 || id == 2;
+    final alerts = context.read<NotificationRepoImpl?>();
+    final alreadyDone = journal.done(id);
+    await journal.complete(id);
+    if (daily) unawaited(alerts?.completedAzkar(id, journal.day));
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    showReadingNotice(context,
+        id: id,
+        days: journal.streak(id),
+        increased: daily && !alreadyDone,
+        both: journal.dailyCount == 2);
     Navigator.of(context).pop();
   }
 
@@ -73,10 +87,11 @@ class _AzkarDetailsCardState extends State<AzkarDetailsCard> {
         const SizedBox(height: 16),
         Expanded(
             child: LayoutBuilder(
-                builder: (context, constraints) => AnimatedSwitcher(
+                builder: (context, constraints) => ContentEntrance(
+                      key: ValueKey(index),
+                      distance: 6,
                       duration: duration,
                       child: SingleChildScrollView(
-                        key: ValueKey(index),
                         primary: false,
                         child: ConstrainedBox(
                           constraints:

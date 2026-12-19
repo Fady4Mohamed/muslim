@@ -89,3 +89,30 @@ void showNotice(BuildContext context, String text,
       ]),
     ));
 }
+
+/// Animate only the incoming content. Reversing a selection before the
+/// animation finishes must never keep two copies of the same keyed page.
+class ContentEntrance extends StatelessWidget {
+  const ContentEntrance(
+      {super.key,
+      required this.child,
+      this.duration = const Duration(milliseconds: 210),
+      this.distance = 0});
+  final Widget child;
+  final Duration duration;
+  final double distance;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return TweenAnimationBuilder<double>(
+        duration: duration,
+        tween: Tween(begin: 0, end: 1),
+        curve: Curves.easeOutCubic,
+        builder: (_, value, content) => Opacity(
+            opacity: .55 + value * .45,
+            child: Transform.translate(
+                offset: Offset(0, distance * (1 - value)), child: content)),
+        child: child);
+  }
+}

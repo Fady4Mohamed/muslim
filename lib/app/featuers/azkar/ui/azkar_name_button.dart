@@ -4,6 +4,7 @@ import '../journal.dart';
 import '../models/azkar_names_model.dart';
 import 'azkar_page.dart';
 import 'labels.dart';
+import 'reading_progress.dart';
 
 class AzkarNameButton extends StatelessWidget {
   const AzkarNameButton(
@@ -55,58 +56,67 @@ class AzkarNameButton extends StatelessWidget {
             },
             child: Padding(
                 padding: EdgeInsets.symmetric(
-                    horizontal: daily ? 14 : 2, vertical: daily ? 16 : 12),
-                child: Row(children: [
-                  CircleAvatar(
-                      radius: 21,
-                      backgroundColor: id == 1
-                          ? colors.tertiaryContainer
-                          : colors.secondaryContainer,
-                      child: Icon(
-                          switch (id) {
-                            1 => Icons.wb_sunny_outlined,
-                            2 => Icons.nights_stay_outlined,
-                            3 => Icons.alarm_rounded,
-                            4 => Icons.water_drop_outlined,
-                            5 => Icons.campaign_outlined,
-                            6 => Icons.bedtime_outlined,
-                            7 => Icons.restaurant_rounded,
-                            8 => Icons.mosque_outlined,
-                            9 => Icons.login_rounded,
-                            10 => Icons.logout_rounded,
-                            11 => Icons.wash_outlined,
-                            _ => Icons.menu_book_outlined,
-                          },
-                          size: 22,
-                          color: id == 1
-                              ? colors.onTertiaryContainer
-                              : colors.onSecondaryContainer)),
-                  const SizedBox(width: 14),
-                  Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        Text(sectionTitle(context, id, model.name!),
-                            style: TextStyle(
-                                fontSize: daily ? 16 : 15,
-                                fontWeight:
-                                    daily ? FontWeight.w600 : FontWeight.w500)),
-                        if (status.isNotEmpty) ...[
-                          const SizedBox(height: 5),
-                          Text(status,
+                    horizontal: daily ? 14 : 2, vertical: daily ? 14 : 12),
+                child: Column(children: [
+                  Row(children: [
+                    CircleAvatar(
+                        radius: 21,
+                        backgroundColor: id == 1
+                            ? colors.tertiaryContainer
+                            : colors.secondaryContainer,
+                        child: Icon(
+                            switch (id) {
+                              1 => Icons.wb_sunny_outlined,
+                              2 => Icons.nights_stay_outlined,
+                              3 => Icons.alarm_rounded,
+                              4 => Icons.water_drop_outlined,
+                              5 => Icons.campaign_outlined,
+                              6 => Icons.bedtime_outlined,
+                              7 => Icons.restaurant_rounded,
+                              8 => Icons.mosque_outlined,
+                              9 => Icons.login_rounded,
+                              10 => Icons.logout_rounded,
+                              11 => Icons.wash_outlined,
+                              _ => Icons.menu_book_outlined,
+                            },
+                            size: 22,
+                            color: id == 1
+                                ? colors.onTertiaryContainer
+                                : colors.onSecondaryContainer)),
+                    const SizedBox(width: 14),
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text(sectionTitle(context, id, model.name!),
                               style: TextStyle(
-                                  fontSize: 13,
-                                  height: 1.5,
-                                  color: colors.onSurfaceVariant)),
-                        ]
-                      ])),
-                  const SizedBox(width: 8),
-                  Icon(
-                      done
-                          ? Icons.check_circle_rounded
-                          : Icons.arrow_forward_ios_rounded,
-                      size: done ? 22 : 15,
-                      color: done ? colors.primary : colors.onSurfaceVariant),
+                                  fontSize: daily ? 16 : 15,
+                                  fontWeight: daily
+                                      ? FontWeight.w600
+                                      : FontWeight.w500)),
+                          if (status.isNotEmpty) ...[
+                            const SizedBox(height: 5),
+                            Text(status,
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    height: 1.5,
+                                    color: colors.onSurfaceVariant)),
+                          ],
+                          if (daily && !done)
+                            ReadingWindowHint(id, hasStreak: days > 0)
+                        ])),
+                    const SizedBox(width: 8),
+                    Icon(
+                        done
+                            ? Icons.check_circle_rounded
+                            : Icons.arrow_forward_ios_rounded,
+                        size: done ? 22 : 15,
+                        color: done ? colors.primary : colors.onSurfaceVariant),
+                  ]),
+                  if (daily) ...[
+                    const SizedBox(height: 12),
+                    ReadingWeek(journal, id),
+                  ]
                 ])),
           ),
         ),

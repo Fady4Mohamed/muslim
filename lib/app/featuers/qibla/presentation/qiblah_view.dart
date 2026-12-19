@@ -9,43 +9,57 @@ import '../logic/cubit/qiblah_cubit.dart';
 
 double turnToQibla(double reading) => (180 - reading) % 360 - 180;
 
-class QiblahView extends StatelessWidget {
+class QiblahView extends StatefulWidget {
   const QiblahView({super.key});
   @override
-  Widget build(BuildContext context) => BlocProvider(
-        create: (_) => QiblahCubit()..getQiblaDirection(),
-        child: Scaffold(
-          appBar: PageHeader(title: context.tr('اتجاه القبلة', 'Qibla')),
-          body: SafeArea(
-              top: false,
-              child: Center(
-                  child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(20),
-                      child: BlocBuilder<QiblahCubit, QiblahState>(
-                          builder: (context, state) {
-                        final cubit = context.read<QiblahCubit>();
-                        if (state is QiblahNeedsLocation) {
-                          return LocationPrompt(
-                              issue: state.issue,
-                              retry: () async {
-                                await cubit.getQiblaDirection(ask: true);
-                                if (context.mounted) {
-                                  await context
-                                      .read<PrayerDetailsCubit>()
-                                      .recheck();
-                                }
-                              });
-                        }
-                        if (state is QiblahNorth) {
-                          return _NorthDial(
-                              state.bearing, cubit.getQiblaDirection);
-                        }
-                        if (state is! QiblahLoaded) {
-                          return const CircularProgressIndicator();
-                        }
-                        return _Compass(turnToQibla(state.qiblahDirection));
-                      })))),
-        ),
+  State<QiblahView> createState() => _QiblahViewState();
+}
+
+class _QiblahViewState extends State<QiblahView> {
+  late final QiblahCubit cubit;
+
+  @override
+  void initState() {
+    super.initState();
+    cubit = context.read<QiblahCubit>()..show();
+  }
+
+  @override
+  void dispose() {
+    cubit.hide();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: PageHeader(title: context.tr('اتجاه القبلة', 'Qibla')),
+        body: SafeArea(
+            top: false,
+            child: Center(
+                child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: BlocBuilder<QiblahCubit, QiblahState>(
+                        builder: (context, state) {
+                      if (state is QiblahNeedsLocation) {
+                        return LocationPrompt(
+                            issue: state.issue,
+                            retry: () async {
+                              await cubit.getQiblaDirection(ask: true);
+                              if (context.mounted) {
+                                await context
+                                    .read<PrayerDetailsCubit>()
+                                    .recheck();
+                              }
+                            });
+                      }
+                      if (state is QiblahNorth) {
+                        return _NorthDial(state, cubit.getQiblaDirection);
+                      }
+                      if (state is! QiblahLoaded) {
+                        return const CircularProgressIndicator();
+                      }
+                      return _Compass(turnToQibla(state.qiblahDirection));
+                    })))),
       );
 }
 
@@ -101,15 +115,19 @@ class _CompassState extends State<_Compass> {
 }
 
 class _NorthDial extends StatelessWidget {
-  const _NorthDial(this.bearing, this.refresh);
-  final double bearing;
+  const _NorthDial(this.direction, this.refresh);
+  final QiblahNorth direction;
   final VoidCallback refresh;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final bearing = direction.bearing;
     return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (direction.lastKnown)
+        Text(context.tr('حسب آخر موقع معروف', 'Using last known location'),
+            style: theme.textTheme.bodyMedium?.copyWith(color: colors.primary)),
       Text(context.tr('من الشمال الحقيقي', 'From true north'),
           style: theme.textTheme.titleMedium),
       const SizedBox(height: 6),
