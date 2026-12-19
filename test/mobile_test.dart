@@ -290,7 +290,8 @@ void main() {
       final language = english ? 'en' : 'ar';
       final key = '$language-${brightness.name}';
       testWidgets('Mobile navigation and reading $key', (tester) async {
-        SharedPreferences.setMockInitialValues({'language': language});
+        SharedPreferences.setMockInitialValues(
+            {'language': language, 'continuous': false});
         final prefs = AppPreferences(await SharedPreferences.getInstance());
         await tester.binding.setSurfaceSize(
             previews ? const Size(390, 844) : const Size(320, 700));

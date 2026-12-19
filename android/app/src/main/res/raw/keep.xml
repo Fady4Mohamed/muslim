@@ -1,1 +1,1 @@
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/athan,@drawable/ic_prayer" />
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/athan,@drawable/ic_prayer,@drawable/ic_rewind_15,@drawable/audio_service_*" />

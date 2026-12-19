@@ -10,7 +10,7 @@ class AppPreferences extends ChangeNotifier {
           .firstOrNull ??
       ThemeMode.system;
   String get language => _store.getString('language') == 'en' ? 'en' : 'ar';
-  bool get continuous => _store.getBool('continuous') ?? false;
+  bool get continuous => _store.getBool('continuous') ?? true;
   Future<void> setContinuous(bool value) =>
       _save(_store.setBool('continuous', value));
   double get readingSize =>
@@ -90,11 +90,14 @@ ThemeData appTheme(Brightness brightness) {
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent),
     cardTheme: CardThemeData(
+        clipBehavior: Clip.antiAlias,
         color: colors.surfaceContainerLow,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: rounded),
     bottomSheetTheme: BottomSheetThemeData(
+        clipBehavior: Clip.antiAlias,
+        dragHandleColor: colors.onSurfaceVariant,
         backgroundColor: colors.surface,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
@@ -102,6 +105,8 @@ ThemeData appTheme(Brightness brightness) {
     dividerTheme:
         DividerThemeData(color: colors.outlineVariant, thickness: 1, space: 1),
     listTileTheme: ListTileThemeData(
+        shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(16))),
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
         iconColor: colors.primary,
         horizontalTitleGap: 12,

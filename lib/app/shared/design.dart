@@ -6,7 +6,7 @@ extension AppCopy on BuildContext {
   bool get english => PreferencesScope.maybeOf(this)?.language == 'en';
   String tr(String ar, String en) => english ? en : ar;
   bool get continuousReading =>
-      PreferencesScope.maybeOf(this)?.continuous ?? false;
+      PreferencesScope.maybeOf(this)?.continuous ?? true;
   double get readingSize => PreferencesScope.maybeOf(this)?.readingSize ?? 26;
 }
 

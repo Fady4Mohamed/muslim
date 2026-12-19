@@ -1,3 +1,4 @@
+import 'package:muslim/app/core/utils/appearance.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muslim/app/featuers/quran/quran_view.dart';
@@ -45,12 +46,15 @@ void main() {
   });
   testWidgets('saved ayah opens at the top with earlier verses accessible',
       (tester) async {
-    SharedPreferences.setMockInitialValues({'quran.bookmark': 2015});
-    await tester.pumpWidget(MaterialApp(
-        theme: ThemeData(
-            snackBarTheme:
-                const SnackBarThemeData(behavior: SnackBarBehavior.floating)),
-        home: const QuranView()));
+    SharedPreferences.setMockInitialValues(
+        {'quran.bookmark': 2015, 'continuous': false});
+    await tester.pumpWidget(PreferencesScope(
+        settings: AppPreferences(await SharedPreferences.getInstance()),
+        child: MaterialApp(
+            theme: ThemeData(
+                snackBarTheme: const SnackBarThemeData(
+                    behavior: SnackBarBehavior.floating)),
+            home: const QuranView())));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('متابعة'));
     await tester.pumpAndSettle();

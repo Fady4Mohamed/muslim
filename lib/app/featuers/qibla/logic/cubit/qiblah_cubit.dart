@@ -27,6 +27,9 @@ class QiblahCubit extends Cubit<QiblahState> {
   late final AppLifecycleListener _listener;
   StreamSubscription<CompassEvent>? _subscription;
   Timer? _stopTimer;
+  Timer? _signalLoss;
+  Timer? _reconnect;
+  bool _retried = false;
   Future<void>? _pending;
   bool _visible = false;
   bool _paused = false;
@@ -39,6 +42,7 @@ class QiblahCubit extends Cubit<QiblahState> {
   Duration get _age => DateTime.now().difference(_fixedAt!).abs();
 
   Future<void> show() async {
+    if (!_visible) _retried = false;
     _visible = true;
     _stopTimer?.cancel();
     if (_active) await getQiblaDirection(refresh: false);
@@ -66,6 +70,10 @@ class QiblahCubit extends Cubit<QiblahState> {
 
   void _stopReading() {
     _stopTimer?.cancel();
+    _signalLoss?.cancel();
+    _signalLoss = null;
+    _reconnect?.cancel();
+    _retried = false;
     final old = _subscription;
     _subscription = null;
     unawaited(old?.cancel());
@@ -164,6 +172,15 @@ class QiblahCubit extends Cubit<QiblahState> {
     await _startReading();
   }
 
+  // Ignore isolated bad samples without keeping stale guidance indefinitely.
+  void _lostHeading() {
+    if (!_active || state is! QiblahLoaded) return;
+    _signalLoss ??= Timer(const Duration(milliseconds: 800), () {
+      _signalLoss = null;
+      if (_active && _north != null) emit(_north!);
+    });
+  }
+
   Future<void> _startReading() async {
     if (!_active || _subscription != null) return;
     try {
@@ -174,15 +191,25 @@ class QiblahCubit extends Cubit<QiblahState> {
         final heading = event.heading;
         final north = _north!;
         if (heading == null || !heading.isFinite) {
-          emit(north);
+          _lostHeading();
           return;
         }
+        _signalLoss?.cancel();
+        _signalLoss = null;
+        _retried = false;
         emit(QiblahLoaded(heading - north.bearing));
       }, onError: (Object error) {
-        if (_active) emit(_north!);
+        _lostHeading();
       }, onDone: () {
         _subscription = null;
+        _signalLoss?.cancel();
+        _signalLoss = null;
         if (!isClosed && _north != null) emit(_north!);
+        if (!_active || _retried) return;
+        _retried = true;
+        _reconnect = Timer(const Duration(seconds: 1), () {
+          if (_active && _north != null) unawaited(_startReading());
+        });
       });
     } on PlatformException catch (_) {
       // Keep the calculated bearing if sensor access fails.

@@ -33,6 +33,38 @@ void main() {
     expect(turnToQibla(361), -1);
     expect(turnToQibla(710), 10);
   });
+  testWidgets('Open settings follows theme changes outside the header',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'language': 'en'});
+    final prefs = AppPreferences(await SharedPreferences.getInstance());
+    await tester.pumpWidget(PreferencesScope(
+        settings: prefs,
+        child: Builder(
+            builder: (context) => MaterialApp(
+                theme: appTheme(Brightness.light),
+                darkTheme: appTheme(Brightness.dark),
+                themeMode: PreferencesScope.maybeOf(context)!.mode,
+                home: Scaffold(
+                    appBar: AppBar(actions: const [
+                  HeaderButtons(child: SettingsButton())
+                ]))))));
+    await tester.tap(find.byType(SettingsButton));
+    await tester.pumpAndSettle();
+    final sheet = tester.element(find.byType(BottomSheet));
+    for (final brightness in [Brightness.dark, Brightness.light]) {
+      await tester
+          .tap(find.text(brightness == Brightness.dark ? 'Dark' : 'Light'));
+      await tester.pumpAndSettle();
+      expect(tester.element(find.byType(BottomSheet)), same(sheet));
+      final colors = appTheme(brightness).colorScheme;
+      final icon = tester.element(find.byIcon(Icons.close_rounded));
+      expect(Theme.of(icon).colorScheme.surface, colors.surface);
+      expect(IconTheme.of(icon).color, colors.onSurfaceVariant);
+      final tile = tester.widget<ListTile>(find.descendant(
+          of: find.byType(SwitchListTile), matching: find.byType(ListTile)));
+      expect(tile.contentPadding!.horizontal, greaterThan(0));
+    }
+  });
   testWidgets('Appearance follows system until a theme is chosen and saved',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

@@ -154,10 +154,6 @@ class _PlayerState extends State<_Player> {
         : playing
             ? context.tr('إيقاف مؤقت', 'Pause')
             : context.tr('تشغيل', 'Play');
-    final stop = IconButton(
-        tooltip: context.tr('إيقاف التلاوة', 'Stop recitation'),
-        onPressed: session.stop,
-        icon: const Icon(Icons.stop_rounded));
     return Material(
         color: colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
@@ -205,7 +201,6 @@ class _PlayerState extends State<_Player> {
                     Directionality(
                         textDirection: TextDirection.ltr,
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          if (selected && !ready) stop,
                           if (ready)
                             IconButton(
                                 tooltip: context.tr(
@@ -263,7 +258,6 @@ class _PlayerState extends State<_Player> {
                                             seek(duration * v, duration))),
                                 Text(time(duration),
                                     style: const TextStyle(fontSize: 12)),
-                                stop
                               ]);
                             }))
                 ]))));

@@ -107,6 +107,7 @@ class _DailyAdhkarState extends State<_DailyAdhkar> {
                   const VerticalDivider(indent: 18, endIndent: 18, width: 1),
                 Expanded(
                     child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
                         onTap: () async {
                           await Navigator.push(
                               context,

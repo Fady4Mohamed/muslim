@@ -79,7 +79,8 @@ class _Reminders extends StatelessWidget {
                   if (id == 2) const Divider(),
                   SwitchListTile.adaptive(
                     key: ValueKey('adhkar-reminder-$id'),
-                    contentPadding: EdgeInsets.zero,
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     activeTrackColor: theme.colorScheme.primary,
                     title: Text(id == 1
                         ? context.tr('أذكار الصباح', 'Morning adhkar')

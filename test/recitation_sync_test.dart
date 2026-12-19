@@ -12,6 +12,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Continuous reading defaults on and respects a saved opt-out', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final prefs = AppPreferences(store);
+    expect(prefs.continuous, isTrue);
+    await prefs.setContinuous(false);
+    expect(AppPreferences(store).continuous, isFalse);
+  });
+
   late RecitationTiming data;
   setUpAll(() async {
     data = await RecitationTiming.load(26);
@@ -21,7 +30,7 @@ void main() {
       'Leaving the reader keeps one player and reopening follows native controls',
       (tester) async {
     SharedPreferences.setMockInitialValues(
-        {'language': 'en', 'quran.bookmark': 26001});
+        {'language': 'en', 'quran.bookmark': 26001, 'continuous': false});
     final prefs = AppPreferences(await SharedPreferences.getInstance());
     final audio = TestAudio();
     var created = 0;
@@ -72,7 +81,8 @@ void main() {
     expect(created, 1);
     expect(audio.clocks, 1);
     expect(audio.loads, 1);
-    await tester.tap(find.byTooltip('Stop recitation'));
+    expect(find.byIcon(Icons.stop_rounded), findsNothing);
+    await session.stop();
     await tester.pumpAndSettle();
     expect(audio.playing, isFalse);
     expect(find.byType(Slider), findsNothing);
@@ -89,6 +99,8 @@ void main() {
     addTearDown(session.dispose);
     await session.toggle(18, english: false);
     final state = session.playbackState.value;
+    expect(
+        state.controls.map((c) => c.action), isNot(contains(MediaAction.stop)));
     expect(state.controls.first.action, MediaAction.rewind);
     expect(state.androidCompactActionIndices, contains(0));
     expect(session.mediaItem.value!.duration, audio.duration);
@@ -176,7 +188,8 @@ void main() {
   testWidgets(
       'Highlight follows the recording across the lazy reader in both layouts',
       (tester) async {
-    SharedPreferences.setMockInitialValues({'language': 'en'});
+    SharedPreferences.setMockInitialValues(
+        {'language': 'en', 'continuous': false});
     final prefs = AppPreferences(await SharedPreferences.getInstance());
     final audio = TestAudio();
     await tester.binding.setSurfaceSize(const Size(390, 844));

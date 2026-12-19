@@ -212,7 +212,8 @@ class _QuranState extends State<QuranView> {
                               offset: Offset(0, 8 * (1 - v)), child: child)),
                       child: Column(children: [
                         ListTile(
-                            contentPadding: EdgeInsets.zero,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
                             leading: Container(
                                 width: 40,
                                 height: 40,
@@ -282,11 +283,13 @@ class _QuranBody extends StatelessWidget {
                           ? null
                           : () =>
                               session.toggle(number, english: context.english),
-                      icon: Icon(session._failed
-                          ? Icons.refresh_rounded
-                          : playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded),
+                      icon: Icon(
+                          session._failed
+                              ? Icons.refresh_rounded
+                              : playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                          color: colors.onPrimary),
                     ),
                     title: Text(_name(context, number),
                         overflow: TextOverflow.ellipsis,

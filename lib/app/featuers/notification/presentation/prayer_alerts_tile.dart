@@ -119,7 +119,8 @@ class _PrayerAlertsTileState extends State<PrayerAlertsTile> {
                         const SizedBox(height: 12),
                         SwitchListTile.adaptive(
                             activeTrackColor: colors.primary,
-                            contentPadding: EdgeInsets.zero,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
                             secondary: Icon(Icons.volume_up_rounded,
                                 color: colors.primary),
                             title: Text(context.tr('الأذان عند دخول الوقت',
@@ -130,7 +131,8 @@ class _PrayerAlertsTileState extends State<PrayerAlertsTile> {
                         const Divider(height: 1),
                         SwitchListTile.adaptive(
                             activeTrackColor: colors.primary,
-                            contentPadding: EdgeInsets.zero,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
                             secondary: Icon(Icons.notifications_none_rounded,
                                 color: colors.primary),
                             title: Text(context.tr(

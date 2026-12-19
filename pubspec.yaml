@@ -43,12 +43,9 @@ dependencies:
   flutter_local_notifications: ^19.5.0
   flutter_compass_v2: ^1.0.3
   flutter_qiblah: ^3.1.0+1
-  flutter_screenutil: ^5.9.3
-  flutter_svg: ^2.0.17
   geocoding: ^3.0.0
   geolocator: ^13.0.2
   go_router: ^14.8.1
-  google_fonts: ^6.2.1
   home_widget: ^0.6.0
   intl: ^0.20.2
   just_audio: ^0.10.6
@@ -76,8 +73,7 @@ flutter:
   uses-material-design: true
   # To add assets to your application, add an assets section, like this:
   assets:
-    - assets/images/
-    - assets/icons/
+    - assets/icons/muslim_mark.png
     - assets/database/
     - assets/fonts/Alexandria-OFL.txt
     - assets/fonts/AmiriQuran-OFL.txt
@@ -92,10 +88,3 @@ flutter:
     - family: AmiriQuran
       fonts:
         - asset: assets/fonts/AmiriQuran.ttf
-
-flutter_assets:
-  assets_path: assets/
-  output_path: lib/app/core/utils/
-  filename: app_images.dart
-  field_prefix: null
-  classname: AppImages

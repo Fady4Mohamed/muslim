@@ -107,6 +107,22 @@ void main() {
         events.codec.encodeSuccessEnvelope([90.0, 90.0, 5.0]), null);
     await tester.pump();
     expect((cubit.state as QiblahLoaded).qiblahDirection, closeTo(-46.14, .01));
+    Future<void> sample(double heading) async {
+      await messenger.handlePlatformMessage(events.name,
+          events.codec.encodeSuccessEnvelope([heading, heading, 5.0]), null);
+      await tester.pump();
+    }
+
+    await sample(double.nan);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(cubit.state, isA<QiblahLoaded>());
+    await sample(91);
+    await tester.pump(const Duration(seconds: 1));
+    expect(cubit.state, isA<QiblahLoaded>());
+    await sample(double.nan);
+    await tester.pump(const Duration(seconds: 1));
+    expect(cubit.state, isA<QiblahNorth>());
+    await sample(90);
     for (var i = 0; i < 10; i++) {
       cubit.hide();
       await tester.pump(const Duration(milliseconds: 30));

@@ -2,7 +2,8 @@ part of 'design.dart';
 
 void openSettings(BuildContext context) {
   showModalBottomSheet<void>(
-    context: context,
+    // Avoid capturing the launching app bar's local icon and text themes.
+    context: Navigator.of(context).overlay!.context,
     useSafeArea: true,
     isScrollControlled: true,
     builder: (context) => const SafeArea(
@@ -123,7 +124,8 @@ class _Settings extends StatelessWidget {
               '${(100 * prefs.textScale).round()}%'),
           SwitchListTile.adaptive(
               activeTrackColor: colors.primary,
-              contentPadding: EdgeInsets.zero,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               title:
                   Text(context.tr('قراءة متصلة', 'Continuous Quran reading')),
               subtitle: Text(context.tr(

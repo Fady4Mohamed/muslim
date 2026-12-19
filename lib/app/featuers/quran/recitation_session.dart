@@ -63,7 +63,6 @@ class RecitationSession extends BaseAudioHandler {
             action: MediaAction.rewind),
         if (playing) MediaControl.pause else MediaControl.play,
         MediaControl.fastForward,
-        MediaControl.stop,
       ],
       androidCompactActionIndices: const [0, 1, 2],
       systemActions: const {MediaAction.seek},
@@ -90,7 +89,7 @@ class RecitationSession extends BaseAudioHandler {
   }
 
   @override
-  Future<void> pause() async {
+  Future<void> pause() async {  
     await _audio?.pause();
   }
 
