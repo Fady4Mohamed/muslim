@@ -1,141 +1,149 @@
-import 'dart:convert';
-import 'dart:developer';
 import 'package:flutter/material.dart';
-import 'package:muslim/app/core/utils/app_color.dart';
-import 'package:muslim/app/core/utils/app_images.dart';
-import 'package:muslim/app/featuers/azkar/models/azkar_details_model.dart';
-import 'package:muslim/app/shared/custom_image.dart';
-import 'package:muslim/app/shared/custom_text.dart';
+import 'package:muslim/app/shared/design.dart';
+import '../journal.dart';
+import 'labels.dart';
+import '../models/azkar_details_model.dart';
 
 class AzkarDetailsCard extends StatefulWidget {
-  const AzkarDetailsCard({
-    super.key,
-    required this.id,
-    this.title,
-    required this.isHome,
-  });
+  const AzkarDetailsCard(
+      {super.key,
+      required this.id,
+      required this.journal,
+      required this.details});
   final int id;
-  final String? title;
-  final bool isHome;
-
+  final Journal journal;
+  final List<AzkarDetailsModel> details;
   @override
   State<AzkarDetailsCard> createState() => _AzkarDetailsCardState();
 }
 
 class _AzkarDetailsCardState extends State<AzkarDetailsCard> {
-  List<AzkarDetailsModel> detailsList = [];
+  String get key => 'reader.${widget.id}';
+  late int index =
+      widget.journal.progress(key).clamp(0, widget.details.length - 1);
+  bool saving = false;
 
-  @override
-  void initState() {
-    super.initState();
-    loadDetails();
+  void move(int delta) {
+    setState(() => index += delta);
+    widget.journal.save(key, index);
+  }
+
+  Future<void> finish() async {
+    setState(() => saving = true);
+    await widget.journal.complete(widget.id);
+    if (!mounted) return;
+    final days = widget.journal.streak(widget.id);
+    final message =
+        context.tr('تقبّل الله منك', 'May Allah accept your worship');
+    showNotice(context,
+        days > 0 ? '$message · ${streakLabel(context, days)}' : message,
+        icon: Icons.check_circle_outline_rounded);
+    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColor.secondaryColor,
-        borderRadius: BorderRadius.circular(15),
-      ),
-      child: Stack(
-        children: [
-          const Positioned(
-            left: -5,
-            right: -5,
-            bottom: -10,
-            child: CustomImageAsset(
-              height: 120,
-              width: 400,
-              imagePath: AppImages.bottomImage,
-            ),
-          ),
-          const Positioned(
-            child: CustomImageAsset(
-              imagePath: AppImages.centerImage,
-            ),
-          ),
-          const Positioned(
-            right: 8,
-            top: 12,
-            child: CustomImageAsset(
-              height: 50,
-              width: 60,
-              imagePath: AppImages.rightCornerImage,
-            ),
-          ),
-          const Positioned(
-            left: 8,
-            top: 12,
-            child: CustomImageAsset(
-              height: 50,
-              width: 60,
-              imagePath: AppImages.leftCornerImage,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                if (widget.isHome!)
-                   Center(
-                    child: CustomText(
-                      text:widget.id==2 ? "اذكار المساء":"اذكار الصباح",
-                      fontSize: 25,
-                    ),
-                  ),
-                const SizedBox(height: 20),
-                ListView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  shrinkWrap: true,
-                  itemCount: detailsList.length,
-                  itemBuilder: (context, index) {
-                    return Column(
-                      children: [
-                        CustomText(
-                          text: detailsList[index].content!,
-                          fontSize: 20,
-                          textAlign: TextAlign.center,
-                          maxLines: 1000,
+    final colors = Theme.of(context).colorScheme;
+    final entry = widget.details[index];
+    final last = index == widget.details.length - 1;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
+    final source = referenceLabel(context, entry.reference ?? '');
+    final size = widget.details.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+      child: Column(children: [
+        Row(children: [
+          Text(
+              context.tr('الذِّكر ${index + 1} من $size',
+                  'Dhikr ${index + 1} of $size'),
+              style: TextStyle(
+                  fontWeight: FontWeight.w500, color: colors.primary)),
+          const SizedBox(width: 16),
+          Expanded(
+              child: TweenAnimationBuilder<double>(
+                  duration: duration,
+                  tween: Tween(begin: 0, end: (index + 1) / size),
+                  builder: (_, t, __) => LinearProgressIndicator(
+                      value: t,
+                      minHeight: 5,
+                      borderRadius: BorderRadius.circular(8)))),
+        ]),
+        const SizedBox(height: 16),
+        Expanded(
+            child: LayoutBuilder(
+                builder: (context, constraints) => AnimatedSwitcher(
+                      duration: duration,
+                      child: SingleChildScrollView(
+                        key: ValueKey(index),
+                        primary: false,
+                        child: ConstrainedBox(
+                          constraints:
+                              BoxConstraints(minHeight: constraints.maxHeight),
+                          child: Center(
+                              child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Directionality(
+                                      textDirection: TextDirection.rtl,
+                                      child: SelectableText(
+                                        entry.content!,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                            fontFamily: 'AmiriQuran',
+                                            fontSize: context.readingSize,
+                                            height: 2.1,
+                                            color: colors.onSurface),
+                                      )),
+                                  if (source.isNotEmpty) ...[
+                                    const SizedBox(height: 26),
+                                    DecoratedBox(
+                                        decoration: BoxDecoration(
+                                            color: colors.secondaryContainer,
+                                            borderRadius:
+                                                BorderRadius.circular(16)),
+                                        child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 14, vertical: 7),
+                                            child: Text(source,
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                    fontSize: 13,
+                                                    height: 1.5,
+                                                    color: colors
+                                                        .onSecondaryContainer)))),
+                                  ],
+                                ]),
+                          )),
                         ),
-                        Align(
-                          heightFactor: 1.5,
-                          alignment: Alignment.centerLeft,
-                          child: CustomText(
-                              text: '[ ${detailsList[index].reference!} ]',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.black),
-                        ),
-                        const SizedBox(height: 60),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 30),
-              ],
-            ),
-          )
-        ],
-      ),
+                      ),
+                    ))),
+        const SizedBox(height: 14),
+        Row(children: [
+          IconButton.outlined(
+              tooltip: context.tr('السابق', 'Previous'),
+              style: IconButton.styleFrom(minimumSize: const Size.square(52)),
+              onPressed: index == 0 || saving ? null : () => move(-1),
+              icon: const Icon(Icons.arrow_back_rounded)),
+          const SizedBox(width: 12),
+          Expanded(
+              child: FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+                  onPressed: saving
+                      ? null
+                      : last
+                          ? finish
+                          : () => move(1),
+                  icon:
+                      Icon(last ? Icons.done_all_rounded : Icons.done_rounded),
+                  label: Text(last
+                      ? context.tr('أتممت القراءة', 'Finish reading')
+                      : context.tr('قرأت • التالي', 'Read • Next')))),
+        ]),
+      ]),
     );
-  }
-
-  loadDetails() async {
-    detailsList = [];
-    DefaultAssetBundle.of(context)
-        .loadString("assets/database/azkar_details.json")
-        .then((data) {
-      var response = json.decode(data);
-      response.forEach((section) {
-        AzkarDetailsModel sectionDetail = AzkarDetailsModel.fromJson(section);
-        if (sectionDetail.sectionId == widget.id) {
-          detailsList.add(sectionDetail);
-        }
-      });
-      setState(() {});
-    }).catchError((error) {
-      log(error);
-    });
   }
 }

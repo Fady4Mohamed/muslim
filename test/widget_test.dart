@@ -1,30 +1,63 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
+import 'package:muslim/app/shared/design.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:muslim/main.dart';
+import 'package:muslim/app/core/utils/appearance.dart';
+import 'package:muslim/app/featuers/prayer/data/models/pray_entity_model.dart';
+import 'package:muslim/app/featuers/home/logic/next_pray.dart';
+import 'package:muslim/app/featuers/qibla/presentation/qiblah_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const Muslim());
+  final prayers = ['05:00', '12:00', '15:30', '18:00', '19:20']
+      .map((time) => PrayEntityModel(time: time, name: '', image: '', sun: ''))
+      .toList();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('Countdown advances at prayer time and rounds partial seconds up', () {
+    expect(
+        nextPrayer(prayers, DateTime(2026, 12, 19, 4, 59, 59, 500)).countdown,
+        '00:00:01');
+    final noon = nextPrayer(prayers, DateTime(2026, 12, 19, 5));
+    expect(noon.index, 1);
+    expect(noon.progress, 0);
+    expect(noon.countdown, '07:00:00');
+  });
+  test('After Isha uses the following day schedule across year boundary', () {
+    final fajr = nextPrayer(prayers, DateTime(2026, 12, 31, 23, 59),
+        tomorrowFajr: '05:03');
+    expect(fajr.index, 0);
+    expect(fajr.time, '05:03');
+    expect(fajr.countdown, '05:04:00');
+  });
+  test('Compass selects shortest turn across north', () {
+    expect(turnToQibla(359), 1);
+    expect(turnToQibla(361), -1);
+    expect(turnToQibla(710), 10);
+  });
+  testWidgets('Appearance follows system until a theme is chosen and saved',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final prefs = AppPreferences(store);
+    expect(prefs.mode, ThemeMode.system);
+    await tester.pumpWidget(PreferencesScope(
+        settings: prefs,
+        child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: const Scaffold(body: SettingsButton()))));
+    await tester.tap(find.byType(SettingsButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('داكن'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('Appearance'), findsOneWidget);
+    await prefs.setReadingSize(32);
+    await prefs.setTextScale(1.1);
+    final restored = AppPreferences(store);
+    expect(restored.mode, ThemeMode.dark);
+    expect(restored.language, 'en');
+    expect(restored.readingSize, 32);
+    expect(restored.textScale, 1.1);
+    await tester.pumpAndSettle();
   });
 }

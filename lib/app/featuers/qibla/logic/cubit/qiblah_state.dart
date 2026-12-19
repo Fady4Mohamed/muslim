@@ -1,6 +1,5 @@
 part of 'qiblah_cubit.dart';
 
-@immutable
 sealed class QiblahState {}
 
 class QiblahInitial extends QiblahState {}
@@ -12,7 +11,12 @@ class QiblahLoaded extends QiblahState {
   QiblahLoaded(this.qiblahDirection);
 }
 
-class QiblahError extends QiblahState {
-  final String message;
-  QiblahError(this.message);
+class QiblahNorth extends QiblahState {
+  QiblahNorth(this.bearing);
+  final double bearing;
+}
+
+class QiblahNeedsLocation extends QiblahState {
+  QiblahNeedsLocation(this.issue);
+  final LocationIssue issue;
 }

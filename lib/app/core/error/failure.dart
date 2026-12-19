@@ -10,6 +10,7 @@ class ServerFailure extends Failure {
 
   factory ServerFailure.from(DioException e) {
     switch (e.type) {
+      
       case DioExceptionType.connectionTimeout:
         return ServerFailure('Connection timeout with Api server');
       case DioExceptionType.sendTimeout:
@@ -27,6 +28,8 @@ class ServerFailure extends Failure {
       case DioExceptionType.connectionError:
         return ServerFailure('No Internet Connection');
       case DioExceptionType.unknown:
+        return ServerFailure('Opps There was an Error, Please try again');
+        default:
         return ServerFailure('Opps There was an Error, Please try again');
     }
   }
